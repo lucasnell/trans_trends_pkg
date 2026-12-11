@@ -71,8 +71,9 @@ Options are \code{"normal"} or \code{"lnorm_poisson"}. Defaults to \code{"normal
 \item{x_scale}{Logical for whether to scale the independent variable(s).
 Defaults to \code{TRUE}.}
 
-\item{ar_bound}{An optional logical for whether to bound the autoregressive
-parameter(s) <= 1. Defaults to \code{FALSE}.}
+\item{ar_bound}{Ignored. Autoregressive parameters are always constrained
+to [0, 1] (see "Priors"). Kept for backward compatibility.
+Defaults to \code{FALSE}.}
 
 \item{hmc}{An optional logical for whether to use Hamiltonian Monte Carlo
 sampling for the model fit.
@@ -85,12 +86,8 @@ Note that this direct optimization has not been tested and may
 perform poorly; use at your own risk.
 Defaults to \code{TRUE}.}
 
-\item{priors}{Named list specifying priors.
-\code{NULL} results in the default priors being used.
-An error is returned if this argument is not provided when not scaling
-x or y variables.
-See "Setting Priors" section for more information.
-Defaults to \code{NULL}.}
+\item{priors}{Not implemented; must be \code{NULL} (the default), otherwise an
+error is returned. See the "Priors" section for the priors used.}
 
 \item{change}{An optional logical for whether predictors model the change
 in the response variable between time points.
@@ -109,31 +106,30 @@ A list containing, among other things, a \code{stanfit} object with the model fi
 \description{
 Autoregressive mixed model.
 }
-\section{Setting priors}{
+\section{Priors}{
 
-Priors are for the hyperparameters for the normal distributions of
-fixed-effect coefficients and intercepts, random-effect standard deviations,
-autoregressive parameters, and residual standard deviations.
-Autoregressive parameters and standard deviation sampling distributions are
-truncated above zero.
-By default, most have priors of \eqn{\mu = 0} and \eqn{\sigma = 1}, except
-for the autoregressive parameters that have priors of \eqn{\mu = 0} and
-\eqn{\sigma = 0.5}.
-
-To pass priors, you must provide a named list.
-Each item in the list must be a 2-column matrix, with the first column
-containing priors for \eqn{\mu} and the second containing those for
-\eqn{\sigma}.
-The possible names in the list are the following:
+Priors are fixed in the Stan models and can't currently be changed.
+\eqn{\mathrm{Gamma}(a, b)} below uses shape \eqn{a} and rate \eqn{b}
+(mean \eqn{a/b}).
 \describe{
-\item{alpha}{ Fixed effects and intercepts }
-\item{phi}{ Autoregressive parameters }
-\item{sig_beta}{ Random effect group standard deviations }
-\item{sig_res}{ Residual standard deviation }
+\item{\code{alpha} (fixed effects and intercepts)}{
+\eqn{\mathrm{Normal}(0, 5)} for \code{distr = "lnorm_poisson"};
+\eqn{\mathrm{Normal}(0, 1)} otherwise. }
+\item{\code{z} (standardized random-effect deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
+\item{\code{sig_beta} (random-effect standard deviations)}{
+\eqn{\mathrm{Gamma}(1.5, 3)} }
+\item{\code{phi} (autoregressive parameters)}{
+\eqn{\mathrm{Beta}(2, 2)}, so \eqn{\phi} is constrained to
+[0, 1]. Negative autocorrelation and \eqn{\phi > 1} are not
+possible, whatever \code{ar_bound} is set to. }
+\item{\code{sig_res}, \code{sig_obs}, \code{sig_proc} (residual, observation, and
+process error standard deviations)}{ \eqn{\mathrm{Gamma}(1.5, 3)} }
+\item{\code{ze} (standardized process deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
 }
 
-If scaling is not done on either the x or y variables, then the user must
-pass \emph{all} priors to replace these defaults.
+Because \code{alpha} priors are on the scale of the (scaled, if \code{x_scale = TRUE})
+predictors and, for normal models, the scaled response, check that they are
+weakly informative for your data if you turn scaling off.
 }
 
 \examples{

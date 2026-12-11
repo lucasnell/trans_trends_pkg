@@ -174,6 +174,13 @@ summary.armmMod <- function(object,
 
 #' @name loo
 #' @title Extract LOO estimates from an `armmMod` object
+#' @details
+#' Pointwise log-likelihoods (`log_lik` in the Stan model) are conditional on
+#' each observation's latent states (process deviates and, for
+#' `distr = "lnorm_poisson"`, the latent Poisson rate). Leaving out one
+#' observation therefore does not remove the latent parameters it informs,
+#' so LOO and WAIC from these models are rough guides, not reliable
+#' predictive comparisons. Check Pareto k diagnostics before using LOO.
 #' @aliases loo loo.armmMod
 #' @docType methods
 #' @param x A fitted model with class `armmMod`.
@@ -204,6 +211,13 @@ loo.armmMod <- function(x,
 
 #' @name waic
 #' @title Extract WAIC from an `armmMod` object
+#' @details
+#' Pointwise log-likelihoods (`log_lik` in the Stan model) are conditional on
+#' each observation's latent states (process deviates and, for
+#' `distr = "lnorm_poisson"`, the latent Poisson rate). Leaving out one
+#' observation therefore does not remove the latent parameters it informs,
+#' so LOO and WAIC from these models are rough guides, not reliable
+#' predictive comparisons. Check Pareto k diagnostics before using LOO.
 #' @aliases waic waic.armmMod
 #' @docType methods
 #' @param x A fitted model with class `armmMod`.

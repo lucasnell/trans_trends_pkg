@@ -21,6 +21,7 @@ Useful links:
 
 Authors:
 \itemize{
+  \item Lucas A. Nell \email{lucnell@gmail.com} (\href{https://orcid.org/0000-0003-3209-0517}{ORCID})
   \item Joseph S. Phillips \email{JosephPhillips@creighton.edu} (\href{https://orcid.org/0000-0003-2016-1306}{ORCID})
 }
 

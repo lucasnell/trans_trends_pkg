@@ -16,6 +16,14 @@
 \description{
 Extract WAIC from an \code{armmMod} object
 }
+\details{
+Pointwise log-likelihoods (\code{log_lik} in the Stan model) are conditional on
+each observation's latent states (process deviates and, for
+\code{distr = "lnorm_poisson"}, the latent Poisson rate). Leaving out one
+observation therefore does not remove the latent parameters it informs,
+so LOO and WAIC from these models are rough guides, not reliable
+predictive comparisons. Check Pareto k diagnostics before using LOO.
+}
 \seealso{
 \code{\link[loo]{waic}}
 }

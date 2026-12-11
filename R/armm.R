@@ -268,11 +268,13 @@ form_info_w_rand <- function(formula, fixed, rand_chunks, data, start_end_mat) {
                      }, bind_fxn = base::cbind)
 
     # Because we're mapping to a vector of all groups combined, we need to
-    # add the max level from previous columns for columns >1
+    # offset each column >1 by the total number of levels in previous columns
+    # (not by the previous column's maximum, which would misalign indices if a
+    # level were unused):
     if (ncol(g_mat) > 1) {
-        for (i in 2:ncol(g_mat)) {
-            g_mat[,i] <- g_mat[,i] + max(g_mat[,(i-1)])
-        }
+        stopifnot(length(lev_per_g) == ncol(g_mat))
+        g_mat <- sweep(g_mat, 2, c(0, cumsum(lev_per_g)[-ncol(g_mat)]), "+")
+        storage.mode(g_mat) <- "integer"
     }
     b_groups <- get_ts_info(g_mat, start_end_mat,
                             "Random effects-grouping variables")
@@ -579,7 +581,7 @@ check_len_sort_data <- function(formula,
                  "the input formulas has them: `", v, "`.", call. = FALSE)
         }
         if (inherits(x, "factor")) {
-            if (length(levels(x)) < length(unique(x))) {
+            if (length(levels(x)) > length(unique(x))) {
                 stop("\nInput factors should not contain missing levels. ",
                      "Use the `droplevels` function on the following column to ",
                      "fix this problem: `", v, "`.",
@@ -732,32 +734,29 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 #' Autoregressive mixed model.
 #'
 #'
-#' @section Setting priors:
-#' Priors are for the hyperparameters for the normal distributions of
-#' fixed-effect coefficients and intercepts, random-effect standard deviations,
-#' autoregressive parameters, and residual standard deviations.
-#' Autoregressive parameters and standard deviation sampling distributions are
-#' truncated above zero.
-#' By default, most have priors of \eqn{\mu = 0} and \eqn{\sigma = 1}, except
-#' for the autoregressive parameters that have priors of \eqn{\mu = 0} and
-#' \eqn{\sigma = 0.5}.
-#'
-#' To pass priors, you must provide a named list.
-#' Each item in the list must be a 2-column matrix, with the first column
-#' containing priors for \eqn{\mu} and the second containing those for
-#' \eqn{\sigma}.
-#' The possible names in the list are the following:
+#' @section Priors:
+#' Priors are fixed in the Stan models and can't currently be changed.
+#' \eqn{\mathrm{Gamma}(a, b)} below uses shape \eqn{a} and rate \eqn{b}
+#' (mean \eqn{a/b}).
 #' \describe{
-#'     \item{alpha}{ Fixed effects and intercepts }
-#'     \item{phi}{ Autoregressive parameters }
-#'     \item{sig_beta}{ Random effect group standard deviations }
-#'     \item{sig_res}{ Residual standard deviation }
+#'     \item{`alpha` (fixed effects and intercepts)}{
+#'         \eqn{\mathrm{Normal}(0, 5)} for `distr = "lnorm_poisson"`;
+#'         \eqn{\mathrm{Normal}(0, 1)} otherwise. }
+#'     \item{`z` (standardized random-effect deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
+#'     \item{`sig_beta` (random-effect standard deviations)}{
+#'         \eqn{\mathrm{Gamma}(1.5, 3)} }
+#'     \item{`phi` (autoregressive parameters)}{
+#'         \eqn{\mathrm{Beta}(2, 2)}, so \eqn{\phi} is constrained to
+#'         \[0, 1\]. Negative autocorrelation and \eqn{\phi > 1} are not
+#'         possible, whatever `ar_bound` is set to. }
+#'     \item{`sig_res`, `sig_obs`, `sig_proc` (residual, observation, and
+#'         process error standard deviations)}{ \eqn{\mathrm{Gamma}(1.5, 3)} }
+#'     \item{`ze` (standardized process deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
 #' }
 #'
-#'
-#' If scaling is not done on either the x or y variables, then the user must
-#' pass *all* priors to replace these defaults.
-#'
+#' Because `alpha` priors are on the scale of the (scaled, if `x_scale = TRUE`)
+#' predictors and, for normal models, the scaled response, check that they are
+#' weakly informative for your data if you turn scaling off.
 #'
 #'
 #' @param formula A required, two-sided, linear formula specifying both fixed
@@ -802,8 +801,9 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 #'     Options are `"normal"` or `"lnorm_poisson"`. Defaults to `"normal"`.
 #' @param x_scale Logical for whether to scale the independent variable(s).
 #'     Defaults to `TRUE`.
-#' @param ar_bound An optional logical for whether to bound the autoregressive
-#'     parameter(s) <= 1. Defaults to `FALSE`.
+#' @param ar_bound Ignored. Autoregressive parameters are always constrained
+#'     to \[0, 1\] (see "Priors"). Kept for backward compatibility.
+#'     Defaults to `FALSE`.
 #' @param hmc An optional logical for whether to use Hamiltonian Monte Carlo
 #'     sampling for the model fit.
 #'     This is `stan`'s default, and it gives samples from a posterior distribution
@@ -819,12 +819,8 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 #'     The alternative is for predictors to model the mean in the stationary
 #'     distribution of the response variable.
 #'     Defaults to `TRUE`.
-#' @param priors Named list specifying priors.
-#'     `NULL` results in the default priors being used.
-#'     An error is returned if this argument is not provided when not scaling
-#'     x or y variables.
-#'     See "Setting Priors" section for more information.
-#'     Defaults to `NULL`.
+#' @param priors Not implemented; must be `NULL` (the default), otherwise an
+#'     error is returned. See the "Priors" section for the priors used.
 #' @param rstan_control A list of arguments passed to `rstan::sampling`
 #'     or `rstan::optimizing`
 #'     (e.g., `iter`, `chains`, `cores`, `algorithm`).
@@ -924,6 +920,12 @@ armm <- function(formula,
         parent.env(data) <- globalenv()
     }
 
+    if (!is.null(priors)) {
+        stop("\nIn `armm`, custom priors are not implemented; the `priors` ",
+             "argument must be NULL. See the \"Priors\" section of ?armm for ",
+             "the priors used.", call. = FALSE)
+    }
+
     # Check for proper inputs:
     initial_input_checks(formula, time_form, ar_form, y_scale, data, obs_error,
                          distr, ar_bound, x_scale, hmc, change, rstan_control)
@@ -959,7 +961,7 @@ armm <- function(formula,
             stop("\nIn `armm`, if using a lognormal Poisson distribution, the ",
                  "response variable must be integers.")
         }
-        stan_data$offset <- extract_offset(formula, data)
+        stan_data$y_offset <- extract_offset(formula, data)
     }
 
     # Deal with potential scaling of x variables that may or may not have been done

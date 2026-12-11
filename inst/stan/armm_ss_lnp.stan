@@ -2,35 +2,35 @@ data {
     // indices
     int n_obs;                          // # observations
     int n_ts;                           // # time series
-    int obs_per[n_ts];                  // # observations per time series
+    array[n_ts] int obs_per;                  // # observations per time series
     int n_coef;                         // # coefficients (fixed effects + intercepts)
-    int g_per_ff[n_coef];               // # groups per fixed effect
-    int lev_per_g[sum(g_per_ff)];       // # levels per group (repeated by fixed effect)
-    int b_groups[n_ts, sum(g_per_ff)];  // grouping structure for betas
-    int p_groups[n_ts];                 // grouping structure for phis
+    array[n_coef] int g_per_ff;               // # groups per fixed effect
+    array[sum(g_per_ff)] int lev_per_g;       // # levels per group (repeated by fixed effect)
+    array[n_ts, sum(g_per_ff)] int b_groups;  // grouping structure for betas
+    array[n_ts] int p_groups;                 // grouping structure for phis
     int<lower=0, upper=1> change;       // logical for parameterization
                                         // (0 = predict mean; 1 = predict change);
     // data
-    int y[n_obs];                      // response variables
-    real x[n_obs, n_coef];              // predictor variables
-    real<lower=0> time[n_obs];          // response variable times
+    array[n_obs] int y;                      // response variables
+    array[n_obs, n_coef] real x;              // predictor variables
+    array[n_obs] real<lower=0> time;          // response variable times
     real<lower=0> p_bound;              // upper bound for phis
     // real offset[n_obs];                 // offsets
-    vector[n_obs] offset;                 // offsets
+    vector[n_obs] y_offset;                 // offsets
 }
 parameters {
-    real alpha[n_coef];                         // fixed effects and intercepts
-    real z[sum(lev_per_g)];                     // standardized variates for group levels
+    array[n_coef] real alpha;                         // fixed effects and intercepts
+    array[sum(lev_per_g)] real z;                     // standardized variates for group levels
     // real<lower=0, upper=p_bound> phi[max(p_groups)];  // autoregressive parameter for each
-    real<lower=0, upper=1> phi[max(p_groups)];  // autoregressive parameter for each
-    real<lower=0> sig_beta[sum(g_per_ff)];      // group standard deviations
-    real ze[n_obs - n_ts];                      // random deviates for proc. error
+    array[max(p_groups)] real<lower=0, upper=1> phi;  // autoregressive parameter for each
+    array[sum(g_per_ff)] real<lower=0> sig_beta;      // group standard deviations
+    array[n_obs - n_ts] real ze;                      // random deviates for proc. error
     real<lower=0> sig_proc;                     // process error standard deviation
     real<lower=0> sig_obs;                      // observation error standard deviation
-    real<lower=0> y_pred[n_obs];                 // predicted value with observation error
+    array[n_obs] real<lower=0> y_pred;                 // predicted value with observation error
 }
 transformed parameters {
-    real beta[n_ts,n_coef]; // coefficients
+    array[n_ts,n_coef] real beta; // coefficients
     // real ly_pred[n_obs];     // predicted values
     vector[n_obs] ly_pred;     // predicted values
     {
@@ -43,8 +43,8 @@ transformed parameters {
                 if(g_per_ff[c]==0) {
                     beta[ts,c] = alpha[c];
                 } else {
-                    real sigs[g_per_ff[c]];
-                    real zs[g_per_ff[c]];
+                    array[g_per_ff[c]] real sigs;
+                    array[g_per_ff[c]] real zs;
                     // loop over groups:
                     for(i in beta_pos:(beta_pos + g_per_ff[c] - 1)){
                         sigs[i - beta_pos + 1] = sig_beta[i];
@@ -94,15 +94,15 @@ model {
     sig_proc ~ gamma(1.5, 3);
     // likelihood:
     // y_pred ~ lognormal(ly_pred, sig_obs);
-    y_pred ~ lognormal(ly_pred + offset, sig_obs);
+    y_pred ~ lognormal(ly_pred + y_offset, sig_obs);
     y ~ poisson(y_pred);
 }
 generated quantities {
-  real log_lik[n_obs];
+  array[n_obs] real log_lik;
   real log_lik_sum;
   for(i in 1:n_obs){
     log_lik[i] = poisson_lpmf(y[i] | y_pred[i]) +
-                  lognormal_lpdf(y_pred[i] | ly_pred[i], sig_obs);
+                  lognormal_lpdf(y_pred[i] | ly_pred[i] + y_offset[i], sig_obs);
   }
   log_lik_sum = sum(log_lik);
 }

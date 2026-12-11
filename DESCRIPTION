@@ -1,7 +1,7 @@
 Package: TransTrendsPkg
 Type: Package
 Title: Fit models for trans_trends
-Version: 1.0.5
+Version: 1.0.6
 Authors@R: c(
     person("Joseph S.", "Phillips", email = "JosephPhillips@creighton.edu", 
       role = "aut", comment = c(ORCID = "0000-0003-2016-1306")),
@@ -25,22 +25,21 @@ Imports:
     methods,
     Rcpp (>= 0.12.16),
     RcppParallel (>= 5.0.1),
-    rstan (>= 2.18.1),
+    rstan (>= 2.26.0),
     rstantools (>= 2.6.0)
 LinkingTo:
     BH (>= 1.66.0-1),
     Rcpp (>= 0.12.16),
     RcppEigen (>= 0.3.3.4.0),
     RcppParallel (>= 5.0.1),
-    rstan (>= 2.18.1),
-    StanHeaders (>= 2.18.0)
+    rstan (>= 2.26.0),
+    StanHeaders (>= 2.26.0)
 Suggests:
     parallel,
     knitr,
     testthat,
     rmarkdown
 VignetteBuilder: knitr
-RoxygenNote: 7.3.3
 URL: https://github.com/lucasnell/trans_trends_pkg
 BugReports: https://github.com/lucasnell/trans_trends_pkg/issues
 RemoteType: github
@@ -50,3 +49,4 @@ RemoteUsername: lucasnell
 GithubRepo: trans_trends_pkg
 GithubUsername: lucasnell
 Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.0.0
