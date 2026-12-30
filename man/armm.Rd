@@ -17,7 +17,9 @@ armm(
   hmc = TRUE,
   priors = NULL,
   change = TRUE,
-  rstan_control = list()
+  rstan_control = list(),
+  start = "fixed",
+  start_mean = NULL
 )
 }
 \arguments{
@@ -99,6 +101,27 @@ Defaults to \code{TRUE}.}
 or \code{rstan::optimizing}
 (e.g., \code{iter}, \code{chains}, \code{cores}, \code{algorithm}).
 See \code{\link[rstan]{sampling}} or \code{\link[rstan]{optimizing}}.}
+
+\item{start}{String specifying how the first latent state of each time series
+is modeled in state-space models (\code{obs_error = TRUE}).
+If \code{"fixed"} (the default), it is \eqn{x_1 \beta}, with no process error.
+If \code{"stationary"}, it is drawn from the stationary distribution that the
+autoregressive process would have if predictors were held constant at
+\eqn{x_1}: a normal distribution with standard deviation
+\eqn{\sigma_{proc} / \sqrt{1 - \phi^2}} and mean
+\eqn{x_1 \beta / (1 - \phi)} if \code{change = TRUE} or
+\eqn{x_1 \beta} if \code{change = FALSE}.
+For time steps other than 1, \eqn{\phi} is raised to the length of the
+series' first time step; this is exact when time steps are equal within
+a series and an approximation otherwise.}
+
+\item{start_mean}{Optional one-sided formula with the numeric predictor(s) for
+which \eqn{x_1} should be the mean across the time series instead of the
+value at the first time point (e.g., \code{~ x1}).
+This is useful for predictors whose first value is unknown or unusual,
+such as lagged predictors.
+These predictors can't be part of an interaction.
+Only allowed when \code{start = "stationary"}. Defaults to \code{NULL}.}
 }
 \value{
 A list containing, among other things, a \code{stanfit} object with the model fit.
@@ -124,7 +147,8 @@ Priors are fixed in the Stan models and can't currently be changed.
 possible, whatever \code{ar_bound} is set to. }
 \item{\code{sig_res}, \code{sig_obs}, \code{sig_proc} (residual, observation, and
 process error standard deviations)}{ \eqn{\mathrm{Gamma}(1.5, 3)} }
-\item{\code{ze} (standardized process deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
+\item{\code{ze}, \code{ze_start} (standardized process deviates)}{
+\eqn{\mathrm{Normal}(0, 1)} }
 }
 
 Because \code{alpha} priors are on the scale of the (scaled, if \code{x_scale = TRUE})

@@ -435,7 +435,9 @@ initial_input_checks <- function(formula,
                                  x_scale,
                                  hmc,
                                  change,
-                                 rstan_control) {
+                                 rstan_control,
+                                 start = "fixed",
+                                 start_mean = NULL) {
 
     if (!inherits(data, "environment")) {
         stop("\nIn `armm`, the `data` argument must be a list, data frame, or ",
@@ -479,6 +481,26 @@ initial_input_checks <- function(formula,
     }
     if (!inherits(rstan_control, "list")) {
         stop("\n`rstan_control` must be a list.", call. = FALSE)
+    }
+    if (!inherits(start, "character") || length(start) != 1 ||
+        !start %in% c("fixed", "stationary")) {
+        stop("\nIn `armm`, the `start` argument must be \"fixed\" or ",
+             "\"stationary\".", call. = FALSE)
+    }
+    if (start == "stationary" && (!obs_error || is.null(ar_form))) {
+        stop("\nIn `armm`, `start = \"stationary\"` is only available for ",
+             "state-space models (`obs_error = TRUE` and non-NULL `ar_form`).",
+             call. = FALSE)
+    }
+    if (!is.null(start_mean)) {
+        if (start != "stationary") {
+            stop("\nIn `armm`, `start_mean` can only be used with ",
+                 "`start = \"stationary\"`.", call. = FALSE)
+        }
+        if (!inherits(start_mean, "formula") || length(start_mean) != 2) {
+            stop("\nIn `armm`, `start_mean` must be NULL or a one-sided formula.",
+                 call. = FALSE)
+        }
     }
 
     # Check that all variables specified in formulas are found in `data`:
@@ -730,6 +752,45 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 
 
 
+#' Make predictor values used for the mean of each time series' first state.
+#'
+#' Only used when `start = "stationary"`. Returns a matrix with one row per time
+#' series, containing the predictors at the first time point, except that
+#' variables in `start_mean` have their mean across the time series.
+#'
+#' @noRd
+#'
+make_x_start <- function(x, obs_per, start_mean) {
+
+    ts_id <- rep(seq_along(obs_per), obs_per)
+    x_start <- x[!duplicated(ts_id), , drop = FALSE]
+
+    if (!is.null(start_mean)) {
+        # Only untransformed, numeric main effects are allowed, because the mean of
+        # an interaction isn't the product of means:
+        vars <- attr(terms(start_mean), "term.labels")
+        in_x <- strsplit(colnames(x), ":", fixed = TRUE)
+        for (v in vars) {
+            if (!v %in% colnames(x)) {
+                stop("\nIn `armm`, all variables in `start_mean` must be numeric ",
+                     "fixed effects in `formula`. This one is not: `", v, "`.",
+                     call. = FALSE)
+            }
+            if (any(sapply(in_x, function(z) length(z) > 1 && v %in% z))) {
+                stop("\nIn `armm`, variables in `start_mean` can't be part of an ",
+                     "interaction. This one is: `", v, "`.", call. = FALSE)
+            }
+            x_start[, v] <- as.numeric(tapply(x[, v], ts_id, mean))
+        }
+    }
+
+    rownames(x_start) <- NULL
+    return(x_start)
+}
+
+
+
+
 # start doc ------
 #' Autoregressive mixed model.
 #'
@@ -751,7 +812,8 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 #'         possible, whatever `ar_bound` is set to. }
 #'     \item{`sig_res`, `sig_obs`, `sig_proc` (residual, observation, and
 #'         process error standard deviations)}{ \eqn{\mathrm{Gamma}(1.5, 3)} }
-#'     \item{`ze` (standardized process deviates)}{ \eqn{\mathrm{Normal}(0, 1)} }
+#'     \item{`ze`, `ze_start` (standardized process deviates)}{
+#'         \eqn{\mathrm{Normal}(0, 1)} }
 #' }
 #'
 #' Because `alpha` priors are on the scale of the (scaled, if `x_scale = TRUE`)
@@ -819,6 +881,25 @@ make_coef_objects <- function(formula, time_form, ar_form, data, obs_per,
 #'     The alternative is for predictors to model the mean in the stationary
 #'     distribution of the response variable.
 #'     Defaults to `TRUE`.
+#' @param start String specifying how the first latent state of each time series
+#'     is modeled in state-space models (`obs_error = TRUE`).
+#'     If `"fixed"` (the default), it is \eqn{x_1 \beta}, with no process error.
+#'     If `"stationary"`, it is drawn from the stationary distribution that the
+#'     autoregressive process would have if predictors were held constant at
+#'     \eqn{x_1}: a normal distribution with standard deviation
+#'     \eqn{\sigma_{proc} / \sqrt{1 - \phi^2}} and mean
+#'     \eqn{x_1 \beta / (1 - \phi)} if `change = TRUE` or
+#'     \eqn{x_1 \beta} if `change = FALSE`.
+#'     For time steps other than 1, \eqn{\phi} is raised to the length of the
+#'     series' first time step; this is exact when time steps are equal within
+#'     a series and an approximation otherwise.
+#' @param start_mean Optional one-sided formula with the numeric predictor(s) for
+#'     which \eqn{x_1} should be the mean across the time series instead of the
+#'     value at the first time point (e.g., `~ x1`).
+#'     This is useful for predictors whose first value is unknown or unusual,
+#'     such as lagged predictors.
+#'     These predictors can't be part of an interaction.
+#'     Only allowed when `start = "stationary"`. Defaults to `NULL`.
 #' @param priors Not implemented; must be `NULL` (the default), otherwise an
 #'     error is returned. See the "Priors" section for the priors used.
 #' @param rstan_control A list of arguments passed to `rstan::sampling`
@@ -884,7 +965,9 @@ armm <- function(formula,
                     hmc = TRUE,
                     priors = NULL,
                     change = TRUE,
-                    rstan_control = list()) {
+                    rstan_control = list(),
+                    start = "fixed",
+                    start_mean = NULL) {
 
     call_ = match.call()
 
@@ -928,7 +1011,8 @@ armm <- function(formula,
 
     # Check for proper inputs:
     initial_input_checks(formula, time_form, ar_form, y_scale, data, obs_error,
-                         distr, ar_bound, x_scale, hmc, change, rstan_control)
+                         distr, ar_bound, x_scale, hmc, change, rstan_control,
+                         start, start_mean)
 
     distr <- match.arg(tolower(distr), c("normal", "lnorm_poisson"))
     if (distr != "normal") y_scale <- NULL # never scale if distr isn't normal
@@ -943,6 +1027,13 @@ armm <- function(formula,
     stan_data <- make_coef_objects(formula, time_form, ar_form, data, obs_per,
                                    ar_bound, x_scale)
     stan_data$change <- as.integer(change)
+    # How to model first latent states (only in state-space models):
+    if (obs_error && !is.null(ar_form)) {
+        stan_data$start_stat <- as.integer(start == "stationary")
+        stan_data$x_start <- if (start == "stationary") {
+            make_x_start(stan_data$x, obs_per, start_mean)
+        } else matrix(0, 0, stan_data$n_coef)
+    }
 
     # Extract AR names and (if applicable) random term names, then
     # remove from `stan_data` because they're only useful in output object.
